@@ -1,0 +1,156 @@
+# Visualizing Nested Data Structures in Your Code
+
+Let's visualize how your nested data structures are stored in memory, breaking down each one like your example of `vector<pair<int,int>>`.
+
+***
+
+## 1. **`enum class` (OrderType, Side)**
+- These are just integer values under the hood.
+- An `OrderType` or `Side` variable occupies a small space (usually 4 bytes) storing one of the predefined values.
+- Think of them as a single cell holding a small integer representing its enum value.
+
+***
+
+## 2. **Aliases for Simple Types:**
+- `Price`, `Quantity`, `OrderId` are **aliases for integers**:
+
+| Variable  | Physical Storage |
+|-----------|------------------|
+| Price     | 4 bytes (int32)  |
+| Quantity  | 4 bytes (uint32) |
+| OrderId   | 8 bytes (uint64) |
+
+- Each is just a single memory cell storing a numeric value.
+
+***
+
+## 3. **`struct LevelInfo`**
+
+| LevelInfo           |
+|---------------------|
+| Price (int32)       |
+| Quantity (uint32)   |
+
+- A `LevelInfo` is a small contiguous block storing:
+  - One 4-byte integer for price
+  - One 4-byte unsigned integer for quantity
+
+
+***
+
+## 4. **`using LevelInfos = std::vector<LevelInfo>`**
+
+Imagine a vector as a dynamic array:
+
+| vector cell 0       | vector cell 1       | vector cell 2       | ... |
+|---------------------|---------------------|---------------------|-----|
+| LevelInfo struct    | LevelInfo struct    | LevelInfo struct    | ... |
+
+Each cell holds a full `LevelInfo` (both price and quantity together).
+
+***
+
+## 5. **`OrderbookLevelInfos` class holds two vectors:**
+
+| OrderbookLevelInfos Object |
+|----------------------------|
+| bids_ (vector of LevelInfo) |
+| asks_ (vector of LevelInfo) |
+
+Memory layout:
+
+```
++---------------------+      +---------------------+
+| bids_ (vector)       | --> | [LevelInfo, LevelInfo, ...] |
++---------------------+      +---------------------+
+
++---------------------+      +---------------------+
+| asks_ (vector)       | --> | [LevelInfo, LevelInfo, ...] |
++---------------------+      +---------------------+
+```
+
+Each vector stores multiple `LevelInfo` structs contiguously.
+
+***
+
+## 6. **`Order` Class Members:**
+
+| Order Object                  |
+|------------------------------|
+| orderType_ (enum, int32)     |
+| orderId_ (uint64)            |
+| side_ (enum, int32)          |
+| price_ (int32)               |
+| initialQuantity_ (uint32)    |
+| remainingQuantity_ (uint32)  |
+
+A compact object containing the above fixed-size members arranged in memory.
+
+***
+
+## 7. **Smart Pointer and List aliases:**
+
+```cpp
+using OrderPointer = std::shared_ptr<Order>;
+using OrderPointers = std::list<OrderPointer>;
+```
+
+### `std::shared_ptr<Order>` stores:
+- A pointer to an `Order` object on the **heap**.
+- Reference counts and control data for memory management.
+
+### `std::list<OrderPointer>` is a doubly linked list holding `OrderPointer`s:
+
+Like a chain of nodes:
+
+```
+[Node] <-> [Node] <-> [Node] <-> ...
+Each Node contains:
+  - OrderPointer (smart pointer to Order)
+  - Pointer to previous Node
+  - Pointer to next Node
+```
+
+Each `OrderPointer` inside the node points to an independent `Order` object elsewhere in memory.
+
+***
+
+# Summary Table
+
+| Type                      | Visualization                                       |
+|---------------------------|---------------------------------------------------|
+| `Price`, `Quantity`       | Single integer cell                                 |
+| `LevelInfo`               | |Price|Quantity| struct in one contiguous memory block |
+| `LevelInfos` (vector)     | |LevelInfo|LevelInfo|LevelInfo| ... (dynamic array)       |
+| `OrderbookLevelInfos`     | Two pointers to separate `LevelInfos` vectors      |
+| `Order`                   | Object with fixed-size member variables in memory  |
+| `OrderPointer`            | Smart pointer holding heap pointer + control info  |
+| `OrderPointers` (list)    | Chain of nodes; each node holds an `OrderPointer`   |
+
+***
+
+If you want, I can also provide **diagrams or ASCII art** for any specific part. Just say which!
+
+using OrderPointer = std::shared_ptr<Order>;
+
+    OrderPointer
+   +-----------+
+   |           | ---(points to)------>
+   +-----------+              +------------------------------+
+                            |         Order Object           |
+                            | orderType_ | orderId_ | ...    |
+                            +------------------------------+
+
+using OrderPointers = std::list<OrderPointer>;
+
+OrderPointers (list)          Heap
++---------+         +---------+         +---------+
+|Node #1  |<------->|Node #2  |<------->|Node #3  |
+|OrderPtr1|         |OrderPtr2|         |OrderPtr3|
++---------+         +---------+         +---------+
+     |                   |                 |
+     |                   |                 |
+     v                   v                 v
+   [Order1]          [Order2]          [Order3]
+
+
