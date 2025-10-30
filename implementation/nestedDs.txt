@@ -154,3 +154,74 @@ OrderPointers (list)          Heap
    [Order1]          [Order2]          [Order3]
 
 
+Before ToOrderPointer:
+
+text
++--------------------+
+|OrderModify (mod)   |
+| orderId_: 12345    |
+| side_:   Buy       |
+| price_:  100       |
+| quantity_: 5       |
++--------------------+
+After calling ToOrderPointer:
+
+text
++--------------------+
+|OrderPointer (optr) |---> +-------------------------+
+| (smart pointer)    |     |Order (on heap)          |
++--------------------+     | OrderType: GoodTillCancel|
+                           | OrderId:   12345         |
+                           | Side:      Buy           |
+                           | Price:     100           |
+                           | Qty:       5             |
+                           +-------------------------+
+
+TRADEINFO STRUCT
+-------------------------
+Each TradeInfo holds:
++----------------------------+
+| orderId_   | price_ | qty_ |
++----------------------------+
+
+Example:
++-----------+--------+------+
+|   1001    |  430   |  5   |
++-----------+--------+------+
+
+--------------------------------------------------
+
+TRADE CLASS
+-------------------------
+A Trade holds two TradeInfo objects:
++-------------------------------------+
+| Trade                              |
+|-------------------------------------|
+| bidsTrade_ : TradeInfo              |
+| asksTrade_ : TradeInfo              |
++-------------------------------------+
+         |                 |
+         v                 v
++------------------+   +------------------+
+| TradeInfo (bid)  |   | TradeInfo (ask)  |
+|------------------|   |------------------|
+| orderId_         |   | orderId_         |
+| price_           |   | price_           |
+| quantity_        |   | quantity_        |
++------------------+   +------------------+
+
+--------------------------------------------------
+
+TRADES (vector of Trade)
+-------------------------
+This stores multiple Trade objects in sequence (vector):
+
+Trades:
++------------+------------+------------+------+
+| Trade[0]   | Trade[1]   | Trade[2]   | ...  |
++------------+------------+------------+------+
+     |             |             |
+     v             v             v
+  (each Trade as shown above)
+
+--------------------------------------------------

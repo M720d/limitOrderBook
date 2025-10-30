@@ -63,7 +63,6 @@ Encapsulate the LevelInfos to represent the two sides of orderbook
 class OrderbookLevelInfos
 {
 public:
-
     /*
     The constructor is invoked automatically when an object is created here - [:bids_{},asks_{}] are called member initializers
     The constructor takes two parameters here bids and asks provided by the object upon creation
@@ -85,8 +84,8 @@ public:
         It cannot call non-const member functions.
     */
 
-   // public api
-    const LevelInfos &GetBids() const { return bids_; } //This means: "This method won't change anything." // see file codeSnippet->referenceAndConst.cpp for more informaiton
+    // public api
+    const LevelInfos &GetBids() const { return bids_; } // This means: "This method won't change anything." // see file codeSnippet->referenceAndConst.cpp for more informaiton
     const LevelInfos &GetAsks() const { return asks_; }
 
 private:
@@ -97,28 +96,124 @@ private:
     LevelInfos asks_;
 };
 
-class Order {
-    public: 
-    Order(OrderType orderType, OrderId orderId, Side side, Price price,Quantity quantity)
-    : orderType_{orderType}
-    , orderId_{orderId}
-    , side_{side}
-    , price_{price}
-    , initialQuantity_{quantity}
-    , remainingQuantity_{quantity}
+class Order
+{
+public:
+    Order(OrderType orderType, OrderId orderId, Side side, Price price, Quantity quantity)
+        : orderType_{orderType}, orderId_{orderId}, side_{side}, price_{price}, initialQuantity_{quantity}, remainingQuantity_{quantity}
 
     {
     }
 
-    //public api
-    OrderId GetOrderId() const {return orderId_;}
-    Side GetSide() const{ return side_;}
-    Price GetPrice() const{return price_;}
-    Quantity GetInitialQuantity() const {return initialQuantity_;}
-    Quantity GetRemainingQuantity() const {return remainingQuantity_;}
-    Quantity GetFilledQuantity() const {return GetInitialQuantity() - GetRemainingQuantity();}
+    // public api
+    OrderId GetOrderId() const { return orderId_; }
+    Side GetSide() const { return side_; }
+    Price GetPrice() const { return price_; }
+    Quantity GetInitialQuantity() const { return initialQuantity_; }
+    Quantity GetRemainingQuantity() const { return remainingQuantity_; }
+    Quantity GetFilledQuantity() const { return GetInitialQuantity() - GetRemainingQuantity(); }
 
-// ending note 25 oct 2025 why not use the reference here?
+    // ending note 25 oct 2025 why not use the reference here(&)?
+    // -> we are not using the reference because the return type is only a int/double not a big return like an array/vector
+    // so we dont use & operator
+
+    // Fill function : fills the order and updates the remaining quantity to buy
+    void Fill(Quantity quantity)
+    {
+        if (quantity > GetRemainingQuantity())
+        {
+            throw std::logic_error(std::format("Order ({}) cannot be filled for more than its remaining Quantity.", GetOrderId()));
+        }
+        remainingQuantity_ -= quantity;
+    }
+
+private:
+    OrderType orderType_;
+    OrderId orderId_;
+    Side side_;
+    Price price_;
+    Quantity initialQuantity_;
+    Quantity remainingQuantity_;
+};
+
+/*
+we have our order class now because we are going to be storing a single order in multiple ds in our orderbook
+we want a refernce symantics that makes things easier
+check nestedDs.txt for visualization
+*/
+using OrderPointer = std::shared_ptr<Order>; // order can go in any list bids or asks
+using OrderPointers = std::list<OrderPointer>;
+
+class OrderModify
+{
+public:
+    OrderModify(OrderId orderId, Side side, Price price, Quantity quantity)
+        : orderId_{orderId}, side_{side}, price_{price}, quantity_{quantity}
+    {
+    }
+
+    OrderId GetOrderId() const { return orderId_; }
+    Side GetSide() const { return side_; }
+    Price GetPrice() const { return price_; }
+    Quantity GetQuantity() const { return quantity_; }
+
+    OrderPointer ToOrderPointer(OrderType type) const
+    {
+        return std::make_shared<Order>(type, GetOrderId(), GetSide(), GetPrice(), GetQuantity());
+        // make new order and return a smart pointer pointing to it.
+        // make_shared creates a smart pointer
+        // OrderPointer is designed to handle smart pointers
+    }
+
+private:
+    OrderId orderId_;
+    Side side_;
+    Price price_;
+    Quantity quantity_;
+};
+
+// contains the trade info; what info does a trade have? -> orderId_, price_,quanitity_
+struct TradeInfo
+{
+    OrderId orderId_;
+    Price price_;
+    Quantity quantity_;
+};
+
+class Trade
+{
+public:
+    Trade(const TradeInfo &bidsTrade, const TradeInfo &asksTrade)
+        : bidsTrade_{bidsTrade}, asksTrade_{asksTrade}
+    {
+    }
+
+    const TradeInfo &GetBidsTrade() const { return bidsTrade_; }
+    const TradeInfo &GetAsksTrade() const { return asksTrade_; }
+
+private:
+    TradeInfo bidsTrade_;
+    TradeInfo asksTrade_;
+};
+
+// more than one trade more than one execution ; we want to return vector of trades one order and we can sweep along and match
+
+using Trades = std::vector<Trade>;
+
+class OrderBook
+{
+private:
+    struct OrderEntry
+    {
+        OrderPointer ptr_{nullptr};
+        OrderPointers::iterator location_;
+    };
+
+    std::map<Price,OrderPointers, std::greater<Price>> bids_;
+    std::map<Price,OrderPointers, std::less<Price>> asks_;
+    std::unordered_map<OrderId,OrderEntry> orders_;
+
+    
 
 };
 
