@@ -29,6 +29,16 @@ enum class OrderType
 {
     GoodTillCancel,
     FillAndKill
+
+    /*
+    KEY TAKEAWAYS
+    Fill or Kill (FOK) orders require the entire order to be executed immediately, or else be canceled.
+    FOK orders combine all-or-none (AON) and immediate-or-cancel (IOC) order characteristics.
+    These orders are typically used by active traders for large stock quantities.
+    FOK aims to minimize price disruption by avoiding partial fills and quick cancellations.
+    While not common, FOK orders provide a way to ensure large trades happen quickly or not at all.
+    https://www.investopedia.com/terms/f/fok.asp
+    */
 };
 
 enum class Side
@@ -141,8 +151,8 @@ we have our order class now because we are going to be storing a single order in
 we want a refernce symantics that makes things easier
 check nestedDs.txt for visualization
 */
-using OrderPointer = std::shared_ptr<Order>; // order can go in any list bids or asks
-using OrderPointers = std::list<OrderPointer>;
+using OrderPointer = std::shared_ptr<Order>;   // OrderPointer points to a order class object. Everywhere you see an OrderPointer, it's a smart pointer that points to the actual Order class object which holds all info about the order.
+using OrderPointers = std::list<OrderPointer>; // it is a collection of the OrderPointer
 
 class OrderModify
 {
@@ -203,18 +213,76 @@ using Trades = std::vector<Trade>;
 class OrderBook
 {
 private:
+    // OrderEntry holds everything needed to manage a live order in the orderbook.
+    // - ptr_ is a smart pointer to the actual Order object (with all its details).
+    // - location_ is an iterator pointing to the exact position of this order in the bids or asks list at its price level.
+    // This allows instant access, update, or removal of any order by its ID via the orders_ map.
     struct OrderEntry
     {
         OrderPointer ptr_{nullptr};
         OrderPointers::iterator location_;
     };
 
-    std::map<Price,OrderPointers, std::greater<Price>> bids_;
-    std::map<Price,OrderPointers, std::less<Price>> asks_;
-    std::unordered_map<OrderId,OrderEntry> orders_;
+    std::map<Price, OrderPointers, std::greater<Price>> bids_;
+    std::map<Price, OrderPointers, std::less<Price>> asks_;
+    std::unordered_map<OrderId, OrderEntry> orders_;
+    /*
+        // so this map has all the information needed to track this order;
+        it has a order id and corresponding to it has all the information related to order id
+        like a pointer to the order class object and its exact location in the bids/asks ddl
+        (exact location is obtained by using the ::iterator)
+    */
 
-    
+// can Match is being used for FOK order. We check if the order can be filled if it can be filled we push into the orderbook or else cancel it
+   bool canMatch(Side side, Price price) const {
 
+        /*
+        its a limit buy order so this is the max price we can buy a stock at if the best ask is above our price we are not interested and will kill the order
+        but if the price is less than or equal to bestAsk we execute it.
+        */
+       
+        if(side == Side::Buy){
+            if(asks_.empty()){ // no sellers
+                return false; 
+            }
+            
+            const auto& [bestAsk,_] = *asks_.begin();
+
+            // - asks_ is a std::map where each entry is a pair: (Price, OrderPointers).
+            // - asks_.begin() gives an iterator to the lowest ask price (the "best ask").
+            // - Dereferencing that iterator (*) gets the actual pair: {best ask price, orders at that price}.
+            // - const auto& [bestAsk, _] unpacks the pair:
+            //      - bestAsk holds the lowest ask price in the book (the best available price to buy from).
+            //      - _ holds the list of orders at that price (unused here, so named underscore).
+            // This allows us to directly access the best ask price for matching logic.
+
+          
+            // if (price>=bestAsk){
+            //     return true;
+            // }
+            // else{
+            //     false;
+            // }
+
+            return price>=bestAsk; // match condition
+        }
+
+        else if(side == Side::Sell){
+            /*
+            this is a limit sell so the price we gave is the last price we at which willing to sell. 
+            if bidAsk>= sell price that means someone is buying our stock at a higher price than our price the trade will exectue
+            else fail (cancel)
+            */
+            if(bids_.empty()){ // no buyers
+                return false;
+            }
+
+            const auto& [bestBid,_] = *bids_.begin();
+            //unpacking the bids_ data
+
+            return price<=bestBid; // match condition
+        }
+   }
 };
 
 int main()
