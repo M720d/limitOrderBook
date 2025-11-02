@@ -122,6 +122,7 @@ public:
     Quantity GetInitialQuantity() const { return initialQuantity_; }
     Quantity GetRemainingQuantity() const { return remainingQuantity_; }
     Quantity GetFilledQuantity() const { return GetInitialQuantity() - GetRemainingQuantity(); }
+    bool IsFilled() const { return (GetRemainingQuantity()==0);}
 
     // ending note 25 oct 2025 why not use the reference here(&)?
     // -> we are not using the reference because the return type is only a int/double not a big return like an array/vector
@@ -136,6 +137,10 @@ public:
         }
         remainingQuantity_ -= quantity;
     }
+
+    // bool IsFilled(){
+    //     return (remainingQuantity_==0);
+    // }
 
 private:
     OrderType orderType_;
@@ -233,20 +238,23 @@ private:
         (exact location is obtained by using the ::iterator)
     */
 
-// can Match is being used for FOK order. We check if the order can be filled if it can be filled we push into the orderbook or else cancel it
-   bool canMatch(Side side, Price price) const {
+    // can Match is being used for FOK order. We check if the order can be filled if it can be filled we push into the orderbook or else cancel it
+    bool canMatch(Side side, Price price) const
+    {
 
         /*
         its a limit buy order so this is the max price we can buy a stock at if the best ask is above our price we are not interested and will kill the order
         but if the price is less than or equal to bestAsk we execute it.
         */
-       
-        if(side == Side::Buy){
-            if(asks_.empty()){ // no sellers
-                return false; 
+
+        if (side == Side::Buy)
+        {
+            if (asks_.empty())
+            { // no sellers
+                return false;
             }
-            
-            const auto& [bestAsk,_] = *asks_.begin();
+
+            const auto &[bestAsk, _] = *asks_.begin();
 
             // - asks_ is a std::map where each entry is a pair: (Price, OrderPointers).
             // - asks_.begin() gives an iterator to the lowest ask price (the "best ask").
@@ -256,7 +264,6 @@ private:
             //      - _ holds the list of orders at that price (unused here, so named underscore).
             // This allows us to directly access the best ask price for matching logic.
 
-          
             // if (price>=bestAsk){
             //     return true;
             // }
@@ -264,25 +271,98 @@ private:
             //     false;
             // }
 
-            return price>=bestAsk; // match condition
+            return price >= bestAsk; // match condition
         }
 
-        else if(side == Side::Sell){
+        else if (side == Side::Sell)
+        {
             /*
-            this is a limit sell so the price we gave is the last price we at which willing to sell. 
+            this is a limit sell so the price we gave is the last price we at which willing to sell.
             if bidAsk>= sell price that means someone is buying our stock at a higher price than our price the trade will exectue
             else fail (cancel)
             */
-            if(bids_.empty()){ // no buyers
+            if (bids_.empty())
+            { // no buyers
                 return false;
             }
 
-            const auto& [bestBid,_] = *bids_.begin();
-            //unpacking the bids_ data
+            const auto &[bestBid, _] = *bids_.begin();
+            // unpacking the bids_ data
 
-            return price<=bestBid; // match condition
+            return price <= bestBid; // match condition
         }
-   }
+    }
+
+    Trades MatchOrder()
+    {
+        Trades trades;
+        trades.reserve(orders_.size());
+
+        while (true)
+        {
+
+            // empty list
+            if (bids_.empty() || asks_.empty())
+            {
+                break;
+            }
+
+            // unpack : price, orderpointers(collection of all orderpointer -> orderpointer is a pointer to order class object)
+            // so bids/asks in unpacking will have the orderpointers which is a collection of orderpointer that points to the orderclass object
+            auto &const [bidPrice, bids] = *bids_.begin();
+            auto &const [askPrice, asks] = *asks_.begin();
+
+            //cannot match
+            if (bidPrice > askPrice)
+            {
+                break;
+            }
+
+            while (bids_.size() && asks_.size())
+            {
+                auto & bid = bids.front();
+                auto & ask = asks.front();
+
+                // get the quantity can can be filled 
+                Quantity quantity = std::min(bid->GetRemainingQuantity(),ask->GetRemainingQuantity());
+
+                // update the quantities 
+                bid->Fill(quantity);
+                ask->Fill(quantity);
+
+
+                // if the order is filled remove it from the bids; 
+                //bids has the orderPointers from unpacking
+                if(bid->IsFilled()){
+                    // orders_.find(Price(bid->GetOrderId()));
+                    // order is filled move to next order in orderpointers stored in bids from unpacking
+                    bids.pop_front();
+                    //erase the order from orders once filled
+                    orders_.erase(bid->GetOrderId());
+                }
+
+                // if the order is filled remove it from the asks; 
+                //asks has the orderPointers from unpacking
+                if(ask->IsFilled()){
+                    // order is filled move to next order in orderpointers stored in asks from unpacking
+                    asks.pop_front();
+                    //erase the order from orders once filled
+                    orders_.erase(ask->GetOrderId());
+                }
+
+                // if there are no more orderpointers for that bidprice remove it form  bids_
+                if(bids.empty()){
+                    asks_.erase(bidPrice);
+                }
+
+                // if there are no more orderpointers for that bidprice remove it form  asks_
+                if(asks.empty()){
+                    asks_.erase(askPrice);
+                }
+
+            }
+        }
+    }
 };
 
 int main()
