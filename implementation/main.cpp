@@ -119,6 +119,7 @@ public:
     OrderId GetOrderId() const { return orderId_; }
     Side GetSide() const { return side_; }
     Price GetPrice() const { return price_; }
+    OrderType GetOrderType() const {return orderType_;}
     Quantity GetInitialQuantity() const { return initialQuantity_; }
     Quantity GetRemainingQuantity() const { return remainingQuantity_; }
     Quantity GetFilledQuantity() const { return GetInitialQuantity() - GetRemainingQuantity(); }
@@ -293,7 +294,7 @@ private:
         }
     }
 
-    Trades MatchOrder()
+    Trades MatchOrders()
     {
         Trades trades;
         trades.reserve(orders_.size());
@@ -326,7 +327,7 @@ private:
                 // get the quantity can can be filled 
                 Quantity quantity = std::min(bid->GetRemainingQuantity(),ask->GetRemainingQuantity());
 
-                // update the quantities 
+                // update the quantities for that order
                 bid->Fill(quantity);
                 ask->Fill(quantity);
 
@@ -350,20 +351,80 @@ private:
                     orders_.erase(ask->GetOrderId());
                 }
 
-                // if there are no more orderpointers for that bidprice remove it form  bids_
+                // if there are no more orderpointers for that bidprice remove it form  bids_  that is a map of prices and their order`
                 if(bids.empty()){
                     asks_.erase(bidPrice);
                 }
 
-                // if there are no more orderpointers for that bidprice remove it form  asks_
+                // if there are no more orderpointers for that bidprice remove it form  asks_ that is a map of prices and their order`
                 if(asks.empty()){
                     asks_.erase(askPrice);
                 }
 
+                //ISSUE IF THE FOK IS NOT FILLED IN THIS LOOP ALL PARTIAL TRADES WILL BE MARKED AS BOOKED BUT IN FACT THEY WILL BE CANCELLED SINCE ITS A FOK; SEE HOW WE HANDLE THAT?
+                // keep track of all the trades
+                // we are matching so the person is buying from a seller, this mean the is buying at from the seller at askPrice
+                trades.push_back(Trade{
+                                TradeInfo{bid->GetOrderId(),bid->GetPrice(),quantity},
+                                TradeInfo{ask->GetOrderId(),ask->GetPrice(),quantity}
+                                });
+
             }
         }
+
+        if(!bids_.size()){
+            auto &const [_,bids] = *bids_.begin();
+            auto &order = bids.front();
+            auto orderType = order->GetOrderType();
+            if(orderType==OrderType::FillAndKill){
+                CancelOrder(order->GetOrderId());
+            }
+
+        }
+
+        if(!asks_.empty()){
+            auto & const [_,asks] = *asks_.begin();
+            auto & order = asks.front();
+            auto orderType = order->GetOrderType();
+            if(orderType==OrderType::FillAndKill){
+                CancelOrder(order->GetOrderId());
+            }
+        }
+        return trades;
+    }
+
+    public : 
+    
+    Trades AddOrder(OrderPointer order){
+        if(orders_.find(order->GetOrderId())!=orders_.end()){
+            return{};
+        }
+
+        if(order->GetOrderType() == OrderType::FillAndKill && !canMatch(order->GetSide(),order->GetPrice())){
+            return {};
+        }
+
+        OrderPointers:: iterator iterator;
+
+        if(order->GetSide()==Side::Buy){
+            auto & orders = bids_[order->GetPrice()];
+            orders.push_back(order);
+            iterator = std::next(orders.begin(),orders.size()-1);
+        }
+
+        else{
+            auto & orders = asks_[order->GetPrice()];
+            orders.push_back(order);
+            iterator = std :: next(orders.begin(),orders.size()-1);
+        }
+
+        orders_.insert({order->GetOrderId(),OrderEntry{order,iterator}});
+
+        return MatchOrders();
     }
 };
+
+
 
 int main()
 {
