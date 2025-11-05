@@ -29,6 +29,7 @@ enum class OrderType
 {
     GoodTillCancel,
     FillAndKill
+    // MarketOrder
 
     /*
     KEY TAKEAWAYS
@@ -119,11 +120,11 @@ public:
     OrderId GetOrderId() const { return orderId_; }
     Side GetSide() const { return side_; }
     Price GetPrice() const { return price_; }
-    OrderType GetOrderType() const {return orderType_;}
+    OrderType GetOrderType() const { return orderType_; }
     Quantity GetInitialQuantity() const { return initialQuantity_; }
     Quantity GetRemainingQuantity() const { return remainingQuantity_; }
     Quantity GetFilledQuantity() const { return GetInitialQuantity() - GetRemainingQuantity(); }
-    bool IsFilled() const { return (GetRemainingQuantity()==0);}
+    bool IsFilled() const { return (GetRemainingQuantity() == 0); }
 
     // ending note 25 oct 2025 why not use the reference here(&)?
     // -> we are not using the reference because the return type is only a int/double not a big return like an array/vector
@@ -313,7 +314,7 @@ private:
             auto &const [bidPrice, bids] = *bids_.begin();
             auto &const [askPrice, asks] = *asks_.begin();
 
-            //cannot match
+            // cannot match
             if (bidPrice > askPrice)
             {
                 break;
@@ -321,113 +322,154 @@ private:
 
             while (bids_.size() && asks_.size())
             {
-                auto & bid = bids.front();
-                auto & ask = asks.front();
+                auto &bid = bids.front();
+                auto &ask = asks.front();
 
-                // get the quantity can can be filled 
-                Quantity quantity = std::min(bid->GetRemainingQuantity(),ask->GetRemainingQuantity());
+                // get the quantity can can be filled
+                Quantity quantity = std::min(bid->GetRemainingQuantity(), ask->GetRemainingQuantity());
 
                 // update the quantities for that order
                 bid->Fill(quantity);
                 ask->Fill(quantity);
 
-
-                // if the order is filled remove it from the bids; 
-                //bids has the orderPointers from unpacking
-                if(bid->IsFilled()){
+                // if the order is filled remove it from the bids;
+                // bids has the orderPointers from unpacking
+                if (bid->IsFilled())
+                {
                     // orders_.find(Price(bid->GetOrderId()));
                     // order is filled move to next order in orderpointers stored in bids from unpacking
                     bids.pop_front();
-                    //erase the order from orders once filled
+                    // erase the order from orders once filled
                     orders_.erase(bid->GetOrderId());
                 }
 
-                // if the order is filled remove it from the asks; 
-                //asks has the orderPointers from unpacking
-                if(ask->IsFilled()){
+                // if the order is filled remove it from the asks;
+                // asks has the orderPointers from unpacking
+                if (ask->IsFilled())
+                {
                     // order is filled move to next order in orderpointers stored in asks from unpacking
                     asks.pop_front();
-                    //erase the order from orders once filled
+                    // erase the order from orders once filled
                     orders_.erase(ask->GetOrderId());
                 }
 
                 // if there are no more orderpointers for that bidprice remove it form  bids_  that is a map of prices and their order`
-                if(bids.empty()){
+                if (bids.empty())
+                {
                     asks_.erase(bidPrice);
                 }
 
                 // if there are no more orderpointers for that bidprice remove it form  asks_ that is a map of prices and their order`
-                if(asks.empty()){
+                if (asks.empty())
+                {
                     asks_.erase(askPrice);
                 }
 
-                //ISSUE IF THE FOK IS NOT FILLED IN THIS LOOP ALL PARTIAL TRADES WILL BE MARKED AS BOOKED BUT IN FACT THEY WILL BE CANCELLED SINCE ITS A FOK; SEE HOW WE HANDLE THAT?
-                // keep track of all the trades
-                // we are matching so the person is buying from a seller, this mean the is buying at from the seller at askPrice
+                // ISSUE IF THE FOK IS NOT FILLED IN THIS LOOP ALL PARTIAL TRADES WILL BE MARKED AS BOOKED BUT IN FACT THEY WILL BE CANCELLED SINCE ITS A FOK; SEE HOW WE HANDLE THAT?->ANSWERED IN WHEN WE CREATE A ORDER
+                //  keep track of all the trades
+                //  we are matching so the person is buying from a seller, this mean the is buying at from the seller at askPrice
                 trades.push_back(Trade{
-                                TradeInfo{bid->GetOrderId(),bid->GetPrice(),quantity},
-                                TradeInfo{ask->GetOrderId(),ask->GetPrice(),quantity}
-                                });
-
+                    TradeInfo{bid->GetOrderId(), bid->GetPrice(), quantity},
+                    TradeInfo{ask->GetOrderId(), ask->GetPrice(), quantity}});
             }
         }
 
-        if(!bids_.size()){
-            auto &const [_,bids] = *bids_.begin();
+        if (!bids_.size())
+        {
+            auto &const [_, bids] = *bids_.begin();
             auto &order = bids.front();
             auto orderType = order->GetOrderType();
-            if(orderType==OrderType::FillAndKill){
+            if (orderType == OrderType::FillAndKill)
+            {
                 CancelOrder(order->GetOrderId());
             }
-
         }
 
-        if(!asks_.empty()){
-            auto & const [_,asks] = *asks_.begin();
-            auto & order = asks.front();
+        if (!asks_.empty())
+        {
+            auto &const [_, asks] = *asks_.begin();
+            auto &order = asks.front();
             auto orderType = order->GetOrderType();
-            if(orderType==OrderType::FillAndKill){
+            if (orderType == OrderType::FillAndKill)
+            {
                 CancelOrder(order->GetOrderId());
             }
         }
         return trades;
     }
 
-    public : 
-    
-    Trades AddOrder(OrderPointer order){
-        if(orders_.find(order->GetOrderId())!=orders_.end()){
-            return{};
-        }
-
-        if(order->GetOrderType() == OrderType::FillAndKill && !canMatch(order->GetSide(),order->GetPrice())){
+public:
+    Trades AddOrder(OrderPointer order)
+    {
+        // Cannot add order with same OrderID; duplicate order found
+        if (orders_.find(order->GetOrderId()) != orders_.end())
+        {
             return {};
         }
 
-        OrderPointers:: iterator iterator;
-
-        if(order->GetSide()==Side::Buy){
-            auto & orders = bids_[order->GetPrice()];
-            orders.push_back(order);
-            iterator = std::next(orders.begin(),orders.size()-1);
+        /*
+        -> Answer to the some comment above related to FOK order 
+        BEFORE WE MAKE AN ORDER OF FOK WE CHECK IF IT CAN BE FULLFILLLED ; we check that by using canMatch Order
+        */
+        if (order->GetOrderType() == OrderType::FillAndKill && !canMatch(order->GetSide(), order->GetPrice()))
+        {
+            // if order cannot be matched that is it cannot be filled then it must be cancelled
+            return {};
         }
 
-        else{
-            auto & orders = asks_[order->GetPrice()];
+        OrderPointers::iterator iterator;
+
+        if (order->GetSide() == Side::Buy)
+        {
+            // this will create a bid level if 1 doesnt exists
+            auto &orders = bids_[order->GetPrice()];
             orders.push_back(order);
-            iterator = std :: next(orders.begin(),orders.size()-1);
+            //std::next(it, n) moves the iterator it forward by n steps.
+            iterator = std::next(orders.begin(), orders.size() - 1);
         }
 
-        orders_.insert({order->GetOrderId(),OrderEntry{order,iterator}});
+        else
+        {
+            auto &orders = asks_[order->GetPrice()];
+            orders.push_back(order);
+            iterator = std ::next(orders.begin(), orders.size() - 1);
+        }
+        // keeps track of the order id with its exact location
+        orders_.insert({order->GetOrderId(), OrderEntry{order, iterator}});
+
 
         return MatchOrders();
     }
+
+    void CancelOrder(OrderId OrderId){
+
+        // order not found 
+        if(orders_.find(OrderId)==orders_.end()){
+            return;
+        }
+
+        //order filled partially in GoodTillCancel then what? 
+        // close the remaining amount of open order?
+
+
+
+
+
+
+    }
+
 };
-
-
 
 int main()
 {
 
     return 0;
-}
+} ̰
+
+
+/*
+FIFO
+clob
+written in such a manner new orders could be added with simplicity
+code scalable for concurrency
+*/
