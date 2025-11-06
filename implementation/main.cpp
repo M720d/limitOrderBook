@@ -408,7 +408,7 @@ public:
         }
 
         /*
-        -> Answer to the some comment above related to FOK order 
+        -> Answer to the some comment above related to FOK order
         BEFORE WE MAKE AN ORDER OF FOK WE CHECK IF IT CAN BE FULLFILLLED ; we check that by using canMatch Order
         */
         if (order->GetOrderType() == OrderType::FillAndKill && !canMatch(order->GetSide(), order->GetPrice()))
@@ -424,7 +424,7 @@ public:
             // this will create a bid level if 1 doesnt exists
             auto &orders = bids_[order->GetPrice()];
             orders.push_back(order);
-            //std::next(it, n) moves the iterator it forward by n steps.
+            // std::next(it, n) moves the iterator it forward by n steps.
             iterator = std::next(orders.begin(), orders.size() - 1);
         }
 
@@ -437,35 +437,132 @@ public:
         // keeps track of the order id with its exact location
         orders_.insert({order->GetOrderId(), OrderEntry{order, iterator}});
 
-
         return MatchOrders();
     }
 
-    void CancelOrder(OrderId OrderId){
+    void CancelOrder(OrderId OrderId)
+    {
 
-        // order not found 
-        if(orders_.find(OrderId)==orders_.end()){
+        // order not found
+        if (orders_.find(OrderId) == orders_.end())
+        {
             return;
         }
 
-        //order filled partially in GoodTillCancel then what? 
-        // close the remaining amount of open order?
+        // order filled partially in GoodTillCancel then what?
+        //  close the remaining amount of open order?
+        const auto &[orderId, orderDetails] = orders_.at(OrderId);
+        orders_.erase(OrderId);
 
+        if (orderId->GetSide() == Side::Buy)
+        {
+            // get the respective order price for the given orderID
+            auto price = orderId->GetPrice();
+            // get all the active bids for that price
+            auto &ordersForThatPrice = bids_.at(price);
+            // pass the order details to remove it from the list
+            ordersForThatPrice.erase(orderDetails);
 
+            // if no more orders for that price then it cannot stay in bids_
+            //  cannot store prices that have no order
 
+            if (ordersForThatPrice.empty())
+            {
+                bids_.erase(price);
+            }
+        }
 
+        else
+        {
+            // get price for that order
+            auto price = orderId->GetPrice();
+            // get all active orders for that given price
+            auto &ordersForThatPrice = asks_.at(price);
+            // now delete the order with given order details
+            ordersForThatPrice.erase(orderDetails);
 
+            // if no more orders for that price then it cannot stay in asks_
+            //  cannot store prices that have no order
 
+            if (ordersForThatPrice.empty())
+            {
+                asks_.erase(price);
+            }
+        }
     }
 
+    Trades MatchOrder(OrderModify order)
+    {
+        // order here is direct object not "POINTER TO OBJECT USE (.) TO ACCESS MEMEBER FUNC (->) WONT WORK"
+
+        /*
+        ======================================================================================================
+        Another Valid logic but not that safe
+        key Difference : Simpler, but more trust is placed on the passed-in pointer: may not double-check types.
+
+        Slightly more streamlined, but less type-protective.
+        My method
+
+        better technique :
+        Safer if the new order type and side should exactly match the existing order.
+
+        More flexibility: can change the OrderType if needed, always using the current stored type.
+        ======================================================================================================
+
+                Trades MatchOrder(OrderPointer order)
+
+                //get ordreId
+                auto const&orderId = order->GetOrderId();
+
+                // if order not present cannot modify it :)
+                if(orders_.find(orderId)==orders_.end()){
+                    return {};
+                }
+
+                // modify logic : so when you modify your order its like you cancel your existing order and then create a new one
+                // so i am looking at the problem like this and following it
+
+
+                // cancel the order with orderId
+                CancelOrder(orderId);
+
+                return AddOrder(order);
+                ======================================================================================================
+        */
+
+        // if order not present cannot modify it :)
+        // get ordreId
+        auto const &orderId = order.GetOrderId();
+        if (orders_.find(orderId) == orders_.end())
+        {
+            return {};
+        }
+
+        const auto &[existingOrder, _] = orders_.at(order.GetOrderId());
+        CancelOrder(order.GetOrderId());
+        // since AddOrder takes a pointer and out ModifyOrder object is a direct object and not a pointer to the object
+        // we have to first make a pointer to the object using the member func of ModifyOrder class and pass it to AddOrder
+        return AddOrder(order.ToOrderPointer(existingOrder->GetOrderType()));
+    }
+
+    std :: size_t Size() const {return orders_.size();}
+
+    OrderbookLevelInfos GetOrderBookInfos() const {
+        LevelInfos bidInfos,askInfos;
+        bidInfos.reserve(orders_.size());
+        askInfos.reserve(orders_.size());
+
+        auto CreateLevelInfos = [](Price price, OrderPointers&order){
+            return LevelInfo{price,
+                            std::accumulate(order.begin(),order.end(),qu)};
+        }
+    }
 };
 
 int main()
 {
-
     return 0;
-} ̰
-
+}
 
 /*
 FIFO
