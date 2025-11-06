@@ -18,7 +18,9 @@
 #include <variant>
 #include <optional>
 #include <tuple>
-#include <format>
+// #include <format>
+#include <cstdint>
+
 
 /*
 // what is enum class doing here? now whenever a object is call wrt to these classes then that object
@@ -135,7 +137,9 @@ public:
     {
         if (quantity > GetRemainingQuantity())
         {
-            throw std::logic_error(std::format("Order ({}) cannot be filled for more than its remaining Quantity.", GetOrderId()));
+            // throw std::logic_error(std::format("Order ({}) cannot be filled for more than its remaining Quantity.", GetOrderId()));
+            throw std::logic_error("Order cannot be filled for more than its remaining Quantity.");
+
         }
         remainingQuantity_ -= quantity;
     }
@@ -311,8 +315,8 @@ private:
 
             // unpack : price, orderpointers(collection of all orderpointer -> orderpointer is a pointer to order class object)
             // so bids/asks in unpacking will have the orderpointers which is a collection of orderpointer that points to the orderclass object
-            auto &const [bidPrice, bids] = *bids_.begin();
-            auto &const [askPrice, asks] = *asks_.begin();
+             auto& [bidPrice, bids] = *bids_.begin();
+             auto& [askPrice, asks] = *asks_.begin();
 
             // cannot match
             if (bidPrice > askPrice)
@@ -356,7 +360,7 @@ private:
                 // if there are no more orderpointers for that bidprice remove it form  bids_  that is a map of prices and their order`
                 if (bids.empty())
                 {
-                    asks_.erase(bidPrice);
+                    bids_.erase(bidPrice);
                 }
 
                 // if there are no more orderpointers for that bidprice remove it form  asks_ that is a map of prices and their order`
@@ -374,9 +378,9 @@ private:
             }
         }
 
-        if (!bids_.size())
+        if (!bids_.empty())
         {
-            auto &const [_, bids] = *bids_.begin();
+            const auto& [_, bids] = *bids_.begin();
             auto &order = bids.front();
             auto orderType = order->GetOrderType();
             if (orderType == OrderType::FillAndKill)
@@ -387,7 +391,7 @@ private:
 
         if (!asks_.empty())
         {
-            auto &const [_, asks] = *asks_.begin();
+            const auto& [_, asks] = *asks_.begin();
             auto &order = asks.front();
             auto orderType = order->GetOrderType();
             if (orderType == OrderType::FillAndKill)
@@ -442,6 +446,7 @@ public:
 
     void CancelOrder(OrderId OrderId)
     {
+       
 
         // order not found
         if (orders_.find(OrderId) == orders_.end())
@@ -451,8 +456,10 @@ public:
 
         // order filled partially in GoodTillCancel then what?
         //  close the remaining amount of open order?
-        const auto &[orderId, orderDetails] = orders_.at(OrderId);
+        const auto [orderId, orderDetails] = orders_.at(OrderId);
         orders_.erase(OrderId);
+
+       
 
         if (orderId->GetSide() == Side::Buy)
         {
@@ -545,22 +552,48 @@ public:
         return AddOrder(order.ToOrderPointer(existingOrder->GetOrderType()));
     }
 
-    std :: size_t Size() const {return orders_.size();}
+    std ::size_t Size() const { return orders_.size(); }
 
-    OrderbookLevelInfos GetOrderBookInfos() const {
-        LevelInfos bidInfos,askInfos;
+    OrderbookLevelInfos GetOrderBookInfos() const
+    {
+        LevelInfos bidInfos, askInfos;
         bidInfos.reserve(orders_.size());
         askInfos.reserve(orders_.size());
 
-        auto CreateLevelInfos = [](Price price, OrderPointers&order){
-            return LevelInfo{price,
-                            std::accumulate(order.begin(),order.end(),qu)};
+        auto CreateOrderLevelInfos = [](Price price, const OrderPointers &orders)
+        {
+            return LevelInfo{price, std::accumulate(orders.begin(), orders.end(), (Quantity)0,
+                                                    [](size_t runningSum, const OrderPointer &order)
+                                                    {
+                                                        return runningSum + order->GetRemainingQuantity();
+                                                    })};
+        };
+
+        for (const auto &[price, orders] : bids_)
+        {
+            bidInfos.push_back(CreateOrderLevelInfos(price, orders));
         }
+
+        for (const auto &[price, orders] : asks_)
+        {
+            askInfos.push_back(CreateOrderLevelInfos(price, orders));
+        }
+
+        return OrderbookLevelInfos{bidInfos, askInfos};
     }
 };
 
 int main()
 {
+    OrderBook orderbook;
+    const OrderId OrderId = 1;
+    orderbook.AddOrder(std::make_shared<Order>(OrderType::GoodTillCancel, OrderId, Side::Buy, 100, 10));
+
+    std::cout << orderbook.Size() << std::endl; // 1
+
+    orderbook.CancelOrder(OrderId);
+    std::cout << orderbook.Size() << std::endl; // 0
+
     return 0;
 }
 
