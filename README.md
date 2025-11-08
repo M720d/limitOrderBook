@@ -2,7 +2,7 @@
 
 Compile:
 
-g++ main.cpp Orderbook.cpp Order.cpp -o orderbook
+ g++ main.cpp Orderbook.cpp -o orderbook
 
 Run : 
 ./orderbook
