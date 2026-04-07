@@ -21,6 +21,7 @@
 // #include <format>
 #include <cstdint>
 #include "Orderbook.h"
+#include "Usings.h"
 
 
 /*
@@ -587,13 +588,29 @@ when we think of orderbook it mainly consits of levels that shows quantity and p
 int main()
 {
     OrderBook orderbook;
+    OrderBook orderbook1;
     const OrderId OrderId = 1;
     orderbook.AddOrder(std::make_shared<Order>(OrderType::GoodTillCancel, OrderId, Side::Buy, 100, 10));
 
     std::cout << orderbook.Size() << std::endl; // 1
 
+
+    const uint64_t OrderId1 = 2;
+    orderbook.AddOrder(std::make_shared<Order>(OrderType::GoodTillCancel, OrderId1, Side::Sell, 1000, 10));
+
+    std::cout << orderbook.Size() << std::endl; // 2
+
     orderbook.CancelOrder(OrderId);
-    std::cout << orderbook.Size() << std::endl; // 0
+    std::cout << orderbook.Size() << std::endl; // 1
+
+
+
+
+
+
+
+
+    
 
     return 0;
 }

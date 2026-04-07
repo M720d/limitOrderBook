@@ -81,63 +81,50 @@ Trades OrderBook::MatchOrders()
         auto &[bidPrice, bids] = *bids_.begin();
         auto &[askPrice, asks] = *asks_.begin();
 
-        // cannot match
-        if (bidPrice > askPrice)
+        // no match possible when best bid < best ask
+        if (bidPrice < askPrice)
         {
             break;
         }
 
-        while (bids_.size() && asks_.size())
+        // use local list references; erase from map only after inner loop
+        while (!bids.empty() && !asks.empty())
         {
-            auto &bid = bids.front();
-            auto &ask = asks.front();
+            // copy shared_ptr so it stays valid after pop_front
+            auto bid = bids.front();
+            auto ask = asks.front();
 
-            // get the quantity can can be filled
             Quantity quantity = std::min(bid->GetRemainingQuantity(), ask->GetRemainingQuantity());
 
-            // update the quantities for that order
             bid->Fill(quantity);
             ask->Fill(quantity);
 
-            // if the order is filled remove it from the bids;
-            // bids has the orderPointers from unpacking
-            if (bid->IsFilled())
-            {
-                // orders_.find(Price(bid->GetOrderId()));
-                // order is filled move to next order in orderpointers stored in bids from unpacking
-                bids.pop_front();
-                // erase the order from orders once filled
-                orders_.erase(bid->GetOrderId());
-            }
-
-            // if the order is filled remove it from the asks;
-            // asks has the orderPointers from unpacking
-            if (ask->IsFilled())
-            {
-                // order is filled move to next order in orderpointers stored in asks from unpacking
-                asks.pop_front();
-                // erase the order from orders once filled
-                orders_.erase(ask->GetOrderId());
-            }
-
-            // if there are no more orderpointers for that bidprice remove it form  bids_  that is a map of prices and their order`
-            if (bids.empty())
-            {
-                bids_.erase(bidPrice);
-            }
-
-            // if there are no more orderpointers for that bidprice remove it form  asks_ that is a map of prices and their order`
-            if (asks.empty())
-            {
-                asks_.erase(askPrice);
-            }
-
-            // ISSUE IF THE FOK IS NOT FILLED IN THIS LOOP ALL PARTIAL TRADES WILL BE MARKED AS BOOKED BUT IN FACT THEY WILL BE CANCELLED SINCE ITS A FOK; SEE HOW WE HANDLE THAT?->ANSWERED IN WHEN WE CREATE A ORDER
-            //  keep track of all the trades
-            //  we are matching so the person is buying from a seller, this mean the is buying at from the seller at askPrice
             trades.push_back(Trade{
                 TradeInfo{bid->GetOrderId(), bid->GetPrice(), quantity},
                 TradeInfo{ask->GetOrderId(), ask->GetPrice(), quantity}});
+
+            if (bid->IsFilled())
+            {
+                bids.pop_front();
+                orders_.erase(bid->GetOrderId());
+            }
+
+            if (ask->IsFilled())
+            {
+                asks.pop_front();
+                orders_.erase(ask->GetOrderId());
+            }
+        }
+
+        // clean up empty price levels after the inner loop
+        if (bids.empty())
+        {
+            bids_.erase(bidPrice);
+        }
+
+        if (asks.empty())
+        {
+            asks_.erase(askPrice);
         }
     }
 
